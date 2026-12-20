@@ -628,6 +628,8 @@
     if (periodo[0] === 'X') return D.hoy;
     return periodo.slice(2) === D.hoy.slice(0, 4) ? D.hoy : periodo.slice(2) + '-01-01';
   }
+  const COCHES = ['YARIS', 'CORSA'];
+  const TIPOS_COCHE = ['Gasolina', 'Taller', 'ITV', 'Seguro'];
   // Conceptos más usados en una categoría en los últimos meses
   function sugerencias(cat) {
     const desde = new Date(); desde.setMonth(desde.getMonth() - 4);
@@ -649,9 +651,26 @@
     const sug = el('div', 'chips');
     const pintarSug = cat => {
       sug.replaceChildren();
+      if (norm(cat) === 'coche') { pintarCoche(); return; }
       const pend = esFijos(cat) ? pendientesFijos(D.movs.filter(x => clavePeriodo(x) === periodo)) : [];
       pend.forEach(p => sug.appendChild(boton('chip fijo', p, () => { concepto.value = p; imp.inp.focus(); })));
       sugerencias(cat).filter(s => !pend.includes(s)).forEach(s => sug.appendChild(boton('chip', s, () => { concepto.value = s; imp.inp.focus(); })));
+    };
+    // Coche: primero el coche (va al principio del concepto) y luego qué es (gasolina, taller…)
+    const pintarCoche = () => {
+      const partes = () => {
+        const t = concepto.value.trim();
+        const c = COCHES.find(x => t.toUpperCase() === x || t.toUpperCase().startsWith(x + ' '));
+        return { coche: c || '', resto: c ? t.slice(c.length).replace(/^\s*·?\s*/, '') : t };
+      };
+      const poner = (coche, resto) => { concepto.value = [coche, resto].filter(Boolean).join(' · '); pintarCoche(); };
+      const p = partes();
+      sug.replaceChildren();
+      const filaC = el('div', 'chips'), filaT = el('div', 'chips');
+      filaC.style.flexBasis = filaT.style.flexBasis = '100%'; filaC.style.marginTop = '0';
+      COCHES.forEach(c => filaC.appendChild(boton('chip' + (p.coche === c ? ' sel' : ''), c, () => poner(c, partes().resto))));
+      TIPOS_COCHE.forEach(t => filaT.appendChild(boton('chip' + (norm(p.resto) === norm(t) ? ' sel' : ''), t, () => { poner(partes().coche, t); imp.inp.focus(); })));
+      sug.append(filaC, filaT);
     };
     if (esG) {
       const catsP = categoriasDe(m ? clavePeriodo(m) : periodo);
