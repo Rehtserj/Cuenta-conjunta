@@ -115,7 +115,9 @@
   .periodo { display: flex; align-items: center; gap: 8px; padding: 8px 16px 0; }
   .periodo .flecha { flex: 0 0 44px; height: 44px; border: 1px solid var(--line); background: var(--card); color: var(--ink);
     border-radius: 10px; font: inherit; font-size: 24px; line-height: 1; padding: 0 0 3px; }
-  .periodo .flecha:disabled { opacity: .3; }
+  .periodo .flecha:disabled, .periodo .hoy:disabled { opacity: .3; }
+  .periodo .hoy { flex: 0 0 auto; height: 44px; border: 1px solid var(--line); background: var(--card); color: var(--accent);
+    border-radius: 10px; font: inherit; font-weight: 700; font-size: 14px; padding: 0 10px; }
   .selwrap { position: relative; flex: 1; }
   .selwrap::after { content: '▾'; position: absolute; right: 14px; top: 50%; transform: translateY(-50%);
     color: var(--accent-ink); pointer-events: none; font-size: 14px; }
@@ -197,6 +199,7 @@
   <button id="antes" class="flecha" type="button" aria-label="Anterior">‹</button>
   <div class="selwrap"><select id="mes" aria-label="Mes"></select><select id="anio" aria-label="Año"></select></div>
   <button id="despues" class="flecha" type="button" aria-label="Siguiente">›</button>
+  <button id="hoy" class="hoy" type="button">Hoy</button>
 </nav>
 <div class="pendientes" id="pendientes" role="status" hidden></div>
 <div class="pendientes" id="factura" role="status" hidden></div>
@@ -470,23 +473,37 @@
   function pintar() { if (!D) return; pintarFlechas(); pintarFactura(); vista === 'mes' ? pintarMes() : pintarAnio(); }
 
   // Cambiar de mes (o de año en la vista Año) con las flechas o deslizando. dir: +1 más reciente, -1 anterior.
-  // Las listas van de más reciente a más antiguo; deslizando solo se recorren los meses (no Extras ni Inversión).
+  // Las listas van de más reciente a más antiguo. Se recorren los meses y, después del más reciente, Extras.
   function vecino(dir) {
     if (vista === 'anio') {
       const ops = [...$('anio').options].map(o => o.value), j = ops.indexOf(String(anio)) - dir;
       return j >= 0 && j < ops.length ? ops[j] : null;
     }
-    const ops = [...$('mes').options].map(o => o.value).filter(v => v[0] === 'M'), i = ops.indexOf(periodo);
+    const ops = [...$('mes').options].map(o => o.value).filter(v => v[0] === 'M');
+    if (periodo === 'X:todo') return dir < 0 && ops.length ? ops[0] : null;
+    const i = ops.indexOf(periodo);
+    if (i === 0 && dir > 0) return 'X:todo';
     return i >= 0 && i - dir >= 0 && i - dir < ops.length ? ops[i - dir] : null;
   }
-  function pintarFlechas() { $('antes').disabled = !vecino(-1); $('despues').disabled = !vecino(1); }
-  function moverPeriodo(dir) {
-    const v = vecino(dir);
-    if (!v) return;
+  const actual = () => vista === 'anio' ? D.hoy.slice(0, 4) : 'M:' + D.hoy.slice(0, 7);
+  function pintarFlechas() {
+    $('antes').disabled = !vecino(-1); $('despues').disabled = !vecino(1);
+    $('hoy').disabled = (vista === 'anio' ? String(anio) : periodo) === actual();
+  }
+  function irAPeriodo(v, dir) {
     if (vista === 'anio') { anio = Number(v); $('anio').value = v; } else { periodo = v; $('mes').value = v; }
     pintar();
     const m = $('main');
-    if (m.animate) m.animate([{ transform: 'translateX(' + (dir * 40) + 'px)', opacity: .3 }, { transform: 'none', opacity: 1 }], { duration: 220, easing: 'ease-out' });
+    if (dir && m.animate) m.animate([{ transform: 'translateX(' + (dir * 40) + 'px)', opacity: .3 }, { transform: 'none', opacity: 1 }], { duration: 220, easing: 'ease-out' });
+  }
+  $('hoy').onclick = () => {
+    const v = actual(), ahora = vista === 'anio' ? String(anio) : periodo;
+    if (v !== ahora) irAPeriodo(v, ahora === 'X:todo' || ahora > v ? -1 : 1);
+  };
+  function moverPeriodo(dir) {
+    const v = vecino(dir);
+    if (!v) return;
+    irAPeriodo(v, dir);
   }
   $('antes').onclick = () => moverPeriodo(-1);
   $('despues').onclick = () => moverPeriodo(1);
