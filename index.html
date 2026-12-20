@@ -459,7 +459,7 @@
     if (b.hidden) return;
     b.innerHTML = ICONO_CORREO;
     const impar = (h.getMonth() + 1) % 2 === 1;
-    b.appendChild(el('span', null, impar ? 'Correo: las facturas de luz, gas y agua' : 'Correo: la factura de luz'));
+    b.appendChild(el('span', null, impar ? 'Correo: Facturas luz, gas y agua' : 'Correo: Factura luz'));
     b.appendChild(boton('avisado', 'Ya la he avisado', () => { lsSet('cc.factura', ym); b.hidden = true; }));
   }
   function irA(v) {
