@@ -272,7 +272,7 @@
   // Lo que se apunta sin conexión se guarda en el dispositivo y se envía a la hoja al volver internet.
   // Mientras tanto la app lo muestra como si ya estuviera guardado.
   let D0 = null;                // últimos datos recibidos de la hoja
-  const ESCRITURA = ['guardarMovimiento', 'traspasoExtras', 'sumarAMovimiento', 'guardarBanco', 'guardarDeuda', 'borrar'];
+  const ESCRITURA = ['guardarMovimiento', 'traspasoExtras', 'sumarAMovimiento', 'guardarBanco', 'guardarDeuda', 'borrar', 'marcarFactura'];
   const leerCola = () => { try { return JSON.parse(lsGet('cc.cola') || '[]'); } catch (e) { return []; } };
   const guardarCola = c => lsSet('cc.cola', JSON.stringify(c));
   const esDeRed = e => !navigator.onLine || /network|http 0|failed to fetch|load failed|conexi|timed? ?out|unreachable/i.test(String(e && e.message || e));
@@ -317,6 +317,8 @@
       const reg = Object.assign({}, i >= 0 ? L[i] : { fecha: hoyTxt, nota: '' }, { id: a.id || op.tmp, importe: imp, formula: '', pendiente: true },
         op.fn === 'guardarBanco' ? { cuenta: a.cuenta } : { concepto: String(a.concepto || '').trim() });
       if (a.id && i >= 0) L[i] = reg; else if (!a.id) L.push(reg);
+    } else if (op.fn === 'marcarFactura') {
+      if (String(a) > (d.facturaAvisada || '')) d.facturaAvisada = String(a);
     } else if (op.fn === 'borrar') {
       const L = lista[op.args[0]], i = L ? L.findIndex(x => x.id === op.args[1]) : -1;
       if (i >= 0) L.splice(i, 1);
@@ -449,18 +451,22 @@
   function pintar() { if (!D) return; pintarFactura(); vista === 'mes' ? pintarMes() : pintarAnio(); }
 
   // Recordatorio para pedir las facturas a la casera: desde el día 25, en el mes actual.
-  // Luz todos los meses; gas y agua además en los meses impares. "Ya la he avisado" lo oculta hasta el mes siguiente.
+  // Luz todos los meses; gas y agua además en los meses impares. "Ya la he avisado" lo oculta hasta el mes siguiente
+  // en todos los dispositivos (se guarda en el script; en el móvil también, por si no hay conexión).
   const ICONO_CORREO = '<svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">' +
     '<rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3.5 6.5l8.5 6 8.5-6"/></svg>';
   function pintarFactura() {
     const b = $('factura'), h = new Date();
     const ym = h.getFullYear() + '-' + String(h.getMonth() + 1).padStart(2, '0');
-    b.hidden = !(vista === 'mes' && periodo === 'M:' + ym && h.getDate() >= 25 && lsGet('cc.factura') !== ym);
+    b.hidden = !(vista === 'mes' && periodo === 'M:' + ym && h.getDate() >= 25 && lsGet('cc.factura') !== ym && (D.facturaAvisada || '') < ym);
     if (b.hidden) return;
     b.innerHTML = ICONO_CORREO;
     const impar = (h.getMonth() + 1) % 2 === 1;
     b.appendChild(el('span', null, impar ? 'Correo: Facturas luz, gas y agua' : 'Correo: Factura luz'));
-    b.appendChild(boton('avisado', 'Ya la he avisado', () => { lsSet('cc.factura', ym); b.hidden = true; }));
+    b.appendChild(boton('avisado', 'Ya la he avisado', async () => {
+      lsSet('cc.factura', ym); b.hidden = true;
+      try { aplicar(await llamar('marcarFactura', ym)); } catch (e) { error(e); }
+    }));
   }
   function irA(v) {
     vista = v;
