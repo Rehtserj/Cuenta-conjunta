@@ -74,7 +74,7 @@
   .llenoAh { height: 100%; border-radius: 6px; background: repeating-linear-gradient(-55deg, var(--c) 0 7px, var(--cl) 7px 12px); transition: width .4s; }
   .etAh { display: flex; justify-content: space-between; font-size: 12px; color: var(--muted); margin-top: 4px; }
   .etAh .pctAh { color: var(--c); font-weight: 700; }
-  body.config .fab, body.config header select, body.config .tabs { display: none !important; }
+  body.config .fab, body.config .vista, body.config .periodo { display: none !important; }
   .aviso { text-align: center; color: var(--muted); padding: 30px 0; }
   .fab { position: fixed; right: 20px; bottom: calc(env(safe-area-inset-bottom) + 20px);
     width: 64px; height: 64px; border-radius: 50%; border: 0; background: var(--accent);
@@ -102,10 +102,26 @@
   .btn.sec { background: var(--card); color: var(--ink); border: 1px solid var(--line); }
   .btn.peligro { background: transparent; color: var(--neg); border: 1px solid var(--neg); }
   .btn:disabled { opacity: .6; }
-  .tabs { display: flex; gap: 6px; padding: 8px 16px 0; }
-  .tabs button { flex: 1; border: 1px solid var(--line); background: var(--card); color: var(--ink);
-    border-radius: 10px; padding: 9px; font: inherit; font-weight: 600; }
-  .tabs button.sel { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); }
+  /* Interruptor Mes / Año de la barra de arriba */
+  .vista { position: relative; display: flex; flex-shrink: 0; background: rgba(255,255,255,.14);
+    border: 1px solid rgba(255,255,255,.3); border-radius: 999px; padding: 3px; }
+  .vista button { position: relative; z-index: 1; flex: 1; min-width: 62px; border: 0; background: transparent;
+    color: var(--barra-ink); font: inherit; font-weight: 600; padding: 7px 14px; border-radius: 999px; transition: color .25s; }
+  .vista button.sel { color: var(--barra); }
+  .vista .knob { position: absolute; top: 3px; bottom: 3px; left: 3px; width: calc(50% - 3px); background: #fff;
+    border-radius: 999px; box-shadow: 0 1px 3px rgba(0,0,0,.2); transition: transform .25s ease; }
+  body.comp .vista .knob { transform: translateX(100%); }
+  /* Mes (o año) elegido, con flechas; también se cambia deslizando a los lados */
+  .periodo { display: flex; align-items: center; gap: 8px; padding: 8px 16px 0; }
+  .periodo .flecha { flex: 0 0 44px; height: 44px; border: 1px solid var(--line); background: var(--card); color: var(--ink);
+    border-radius: 10px; font: inherit; font-size: 24px; line-height: 1; padding: 0 0 3px; }
+  .periodo .flecha:disabled { opacity: .3; }
+  .selwrap { position: relative; flex: 1; }
+  .selwrap::after { content: '▾'; position: absolute; right: 14px; top: 50%; transform: translateY(-50%);
+    color: var(--accent-ink); pointer-events: none; font-size: 14px; }
+  .selwrap select { -webkit-appearance: none; appearance: none; text-align: center; text-align-last: center;
+    font-weight: 700; background: var(--accent); color: var(--accent-ink); border-color: var(--accent); padding: 10px 30px; }
+  .selwrap select option { color: #14292c; background: #fff; }
   body.comp #mes, body.comp .fab, #anio { display: none; }
   body.comp #anio { display: block; }
   .bloque { background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 14px; margin-top: 12px; }
@@ -175,10 +191,13 @@
 <body>
 <header>
   <h1>Cuenta conjunta</h1>
-  <select id="mes" aria-label="Mes"></select>
-  <select id="anio" aria-label="Año"></select>
+  <div class="vista" role="tablist" aria-label="Vista"><span class="knob"></span><button id="tabMes" class="sel" type="button" role="tab">Mes</button><button id="tabComp" type="button" role="tab">Año</button></div>
 </header>
-<nav class="tabs"><button id="tabMes" class="sel" type="button">Mes</button><button id="tabComp" type="button">Año</button></nav>
+<nav class="periodo">
+  <button id="antes" class="flecha" type="button" aria-label="Anterior">‹</button>
+  <div class="selwrap"><select id="mes" aria-label="Mes"></select><select id="anio" aria-label="Año"></select></div>
+  <button id="despues" class="flecha" type="button" aria-label="Siguiente">›</button>
+</nav>
 <div class="pendientes" id="pendientes" role="status" hidden></div>
 <div class="pendientes" id="factura" role="status" hidden></div>
 <main id="main"><div class="aviso">Cargando…</div></main>
@@ -448,7 +467,40 @@
     sa.onchange = () => { anio = Number(sa.value); pintar(); };
     pintar();
   }
-  function pintar() { if (!D) return; pintarFactura(); vista === 'mes' ? pintarMes() : pintarAnio(); }
+  function pintar() { if (!D) return; pintarFlechas(); pintarFactura(); vista === 'mes' ? pintarMes() : pintarAnio(); }
+
+  // Cambiar de mes (o de año en la vista Año) con las flechas o deslizando. dir: +1 más reciente, -1 anterior.
+  // Las listas van de más reciente a más antiguo; deslizando solo se recorren los meses (no Extras ni Inversión).
+  function vecino(dir) {
+    if (vista === 'anio') {
+      const ops = [...$('anio').options].map(o => o.value), j = ops.indexOf(String(anio)) - dir;
+      return j >= 0 && j < ops.length ? ops[j] : null;
+    }
+    const ops = [...$('mes').options].map(o => o.value).filter(v => v[0] === 'M'), i = ops.indexOf(periodo);
+    return i >= 0 && i - dir >= 0 && i - dir < ops.length ? ops[i - dir] : null;
+  }
+  function pintarFlechas() { $('antes').disabled = !vecino(-1); $('despues').disabled = !vecino(1); }
+  function moverPeriodo(dir) {
+    const v = vecino(dir);
+    if (!v) return;
+    if (vista === 'anio') { anio = Number(v); $('anio').value = v; } else { periodo = v; $('mes').value = v; }
+    pintar();
+    const m = $('main');
+    if (m.animate) m.animate([{ transform: 'translateX(' + (dir * 40) + 'px)', opacity: .3 }, { transform: 'none', opacity: 1 }], { duration: 220, easing: 'ease-out' });
+  }
+  $('antes').onclick = () => moverPeriodo(-1);
+  $('despues').onclick = () => moverPeriodo(1);
+  let toque = null;
+  $('main').addEventListener('touchstart', e => {
+    toque = e.touches.length === 1 && !document.body.classList.contains('abierto') && !e.target.closest('input, select, textarea')
+      ? { x: e.touches[0].clientX, y: e.touches[0].clientY } : null;
+  }, { passive: true });
+  $('main').addEventListener('touchend', e => {
+    if (!toque || !D) return;
+    const t = e.changedTouches[0], dx = t.clientX - toque.x, dy = t.clientY - toque.y;
+    toque = null;
+    if (Math.abs(dx) > 60 && Math.abs(dx) > 1.5 * Math.abs(dy)) moverPeriodo(dx < 0 ? 1 : -1);
+  }, { passive: true });
 
   // Recordatorio para pedir las facturas a la casera: desde el día 25, en el mes actual.
   // Luz todos los meses; gas y agua además en los meses impares. "Ya la he avisado" lo oculta hasta el mes siguiente
