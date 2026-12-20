@@ -618,7 +618,12 @@
       b.appendChild(el('div', 'k', c));
       b.appendChild(el('div', 'v num neg', eur(Math.abs(suma(gastos.filter(m => norm(m.cat) === norm(c)))))));
       if (c === catFijos && pend.length) b.appendChild(el('div', 'pend', pend.length + ' pendiente' + (pend.length > 1 ? 's' : '')));
-      b.onclick = () => { const s = $('sec' + i); s.abrir(); s.scrollIntoView({ behavior: 'smooth' }); };
+      b.onclick = () => {
+        const s = $('sec' + i); s.abrir();
+        // Baja hasta la categoría dejándola justo debajo de la barra de arriba (que va fija y la taparía)
+        const tope = document.querySelector('header').offsetHeight + 10;
+        window.scrollTo({ top: window.scrollY + s.getBoundingClientRect().top - tope, behavior: 'smooth' });
+      };
       grid.appendChild(b);
     });
     main.appendChild(grid);
