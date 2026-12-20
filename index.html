@@ -65,6 +65,8 @@
   .vacio { color: var(--muted); font-size: 14px; padding: 4px 2px; }
   .pendientes { background: #fff4e0; color: #7a4a00; font-size: 13px; font-weight: 600; padding: 6px 12px; display: flex; align-items: center; justify-content: center; gap: 6px; }
   @media (prefers-color-scheme: dark) { .pendientes { background: #3a2a10; color: #f0c27a; } }
+  .pendientes .avisado { margin-left: 6px; border: 1px solid currentColor; background: transparent; color: inherit;
+    font: inherit; font-size: 12px; font-weight: 600; padding: 2px 10px; border-radius: 999px; cursor: pointer; white-space: nowrap; flex-shrink: 0; }
   .barraAh { margin: 8px 0 14px; --c: #2f9e5b; --cl: #8fd3a8; }
   .barraAh.ba { --c: #e9a800; --cl: #ffdf80; } .barraAh.br { --c: #e0283a; --cl: #ff9aa4; }
   .c-bv { color: #2f9e5b; } .c-ba { color: #d99a00; } .c-br { color: #e0283a; }
@@ -178,6 +180,7 @@
 </header>
 <nav class="tabs"><button id="tabMes" class="sel" type="button">Mes</button><button id="tabComp" type="button">Año</button></nav>
 <div class="pendientes" id="pendientes" role="status" hidden></div>
+<div class="pendientes" id="factura" role="status" hidden></div>
 <main id="main"><div class="aviso">Cargando…</div></main>
 <div class="fabmenu" id="fabmenu" hidden>
   <button type="button" class="opc ing-b" id="opIngreso">+ Ingreso</button>
@@ -443,7 +446,22 @@
     sa.onchange = () => { anio = Number(sa.value); pintar(); };
     pintar();
   }
-  function pintar() { if (!D) return; vista === 'mes' ? pintarMes() : pintarAnio(); }
+  function pintar() { if (!D) return; pintarFactura(); vista === 'mes' ? pintarMes() : pintarAnio(); }
+
+  // Recordatorio para pedir las facturas a la casera: desde el día 25, en el mes actual.
+  // Luz todos los meses; gas y agua además en los meses impares. "Ya la he avisado" lo oculta hasta el mes siguiente.
+  const ICONO_CORREO = '<svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">' +
+    '<rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3.5 6.5l8.5 6 8.5-6"/></svg>';
+  function pintarFactura() {
+    const b = $('factura'), h = new Date();
+    const ym = h.getFullYear() + '-' + String(h.getMonth() + 1).padStart(2, '0');
+    b.hidden = !(vista === 'mes' && periodo === 'M:' + ym && h.getDate() >= 25 && lsGet('cc.factura') !== ym);
+    if (b.hidden) return;
+    b.innerHTML = ICONO_CORREO;
+    const impar = (h.getMonth() + 1) % 2 === 1;
+    b.appendChild(el('span', null, impar ? 'Correo: las facturas de luz, gas y agua' : 'Correo: la factura de luz'));
+    b.appendChild(boton('avisado', 'Ya la he avisado', () => { lsSet('cc.factura', ym); b.hidden = true; }));
+  }
   function irA(v) {
     vista = v;
     $('tabMes').classList.toggle('sel', v === 'mes'); $('tabComp').classList.toggle('sel', v === 'anio');
