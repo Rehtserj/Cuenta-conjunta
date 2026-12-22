@@ -153,8 +153,13 @@
   .minicuentas > div { border-radius: 9px; padding: 5px 7px; color: #fff; min-width: 0; }
   .minicuentas .k { font-size: 10.5px; font-weight: 600; opacity: .9; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .minicuentas .v { font-size: 12.5px; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  .cuadra { margin-top: 12px; }
-  .cuadra .res { margin-top: 8px; font-size: 14px; font-weight: 600; }
+  .cuadro-pie { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 44%); gap: 10px; margin-top: 12px; align-items: start; }
+  .cuadro-pie .izq .tit { font-size: 12px; color: var(--muted); font-weight: 600; }
+  .cuadro-pie .izq details { margin-top: 4px; }
+  .cuadra { border: 1px solid var(--line); border-radius: 10px; padding: 8px; background: var(--bg); }
+  .cuadra label { font-size: 12px; color: var(--muted); font-weight: 600; display: block; margin: 0 0 4px; }
+  .cuadra input { padding: 6px 8px; font-size: 15px; }
+  .cuadra .res { margin-top: 6px; font-size: 12px; font-weight: 600; line-height: 1.3; }
   details { margin-top: 10px; font-size: 14px; }
   summary { cursor: pointer; color: var(--muted); padding: 4px 0; }
   .movs { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
@@ -1069,7 +1074,7 @@
 
     // Comprobación con el saldo real de Revolut
     const w = el('div', 'cuadra');
-    const lab = el('label', null, 'Saldo real que ves en la app de Revolut'); lab.htmlFor = 'revReal';
+    const lab = el('label', null, 'Saldo real de Revolut'); lab.htmlFor = 'revReal';
     const inp = el('input'); inp.id = 'revReal'; inp.type = 'text'; inp.inputMode = 'decimal'; inp.placeholder = '0,00';
     inp.value = lsGet('cc.revReal') || '';
     const res = el('div', 'res');
@@ -1078,18 +1083,22 @@
       const t = inp.value.replace(/\s|€/g, '').replace(/\.(?=\d{3}(\D|$))/g, '').replace(',', '.');
       if (t === '' || isNaN(Number(t))) { res.textContent = ''; return; }
       const dif = r2(Number(t) - revolut);
-      if (Math.abs(dif) < 0.01) { res.className = 'res pos'; res.textContent = 'Cuadra con la hoja.'; }
-      else if (dif < 0) { res.className = 'res neg'; res.textContent = 'En Revolut hay ' + eur(-dif) + ' menos que en la app: probablemente falta apuntar algún gasto.'; }
-      else { res.className = 'res'; res.textContent = 'En Revolut hay ' + eur(dif) + ' más que en la app: quizá falta un ingreso o hay un gasto apuntado de más.'; }
+      if (Math.abs(dif) < 0.01) { res.className = 'res pos'; res.textContent = 'Cuadra con la app ✓'; }
+      else if (dif < 0) { res.className = 'res neg'; res.textContent = eur(-dif) + ' menos en Revolut: falta algún gasto.'; }
+      else { res.className = 'res'; res.textContent = eur(dif) + ' más en Revolut: falta un ingreso o sobra un gasto.'; }
     };
     inp.addEventListener('input', calc); calc();
-    w.append(lab, inp, res); b.appendChild(w);
+    w.append(lab, inp, res);
+    // Abajo: a la izquierda los movimientos de cada cuenta, a la derecha la comprobación de Revolut
+    const pie = el('div', 'cuadro-pie'), izq = el('div', 'izq');
+    if (cuentas.some(c => c.movs.length)) izq.appendChild(el('div', 'tit', 'Movimientos'));
+    pie.append(izq, w); b.appendChild(pie);
 
     cuentas.forEach(c => {
       if (!c.movs.length) return;
       const det = el('details'); det.open = !!cuadroAbierto[c.nombre];
       det.addEventListener('toggle', () => { cuadroAbierto[c.nombre] = det.open; });
-      det.appendChild(el('summary', null, 'Movimientos de ' + c.nombre + ' (' + c.movs.length + ')'));
+      det.appendChild(el('summary', null, c.nombre + ' (' + c.movs.length + ')'));
       const m = el('div', 'movs');
       c.movs.forEach(x => m.appendChild(boton('num ' + (x.importe < 0 ? 'neg' : ''), eur(x.importe), () => panelSimple({
         tituloTxt: 'Corregir movimiento · ' + c.nombre, valor: x.importe, formula: x.formula,
@@ -1097,7 +1106,7 @@
         guardar: v => llamar('guardarBanco', { id: x.id, cuenta: c.nombre, importe: v.importe, negativo: v.negativo, crudo: v.crudo }),
         borrar: () => llamar('borrar', 'banco', x.id)
       }))));
-      det.appendChild(m); b.appendChild(det);
+      det.appendChild(m); izq.appendChild(det);
     });
     main.appendChild(b);
   }
