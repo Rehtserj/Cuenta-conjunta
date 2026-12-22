@@ -227,6 +227,15 @@
   let vista = 'mes';
   let periodo = null;           // 'M:2026-12', 'X:todo' (Extras), 'I:2026' (Inversión inicial)
   let anio = null, compSel = 'balance', cuadroAbierto = {};
+  // Qué listas están desplegadas. Al salir de la app se pliega todo.
+  const abiertas = {};
+  try { Object.keys(localStorage).filter(k => k.startsWith('cc.abierta.')).forEach(k => localStorage.removeItem(k)); } catch (e) {}
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState !== 'hidden') return;
+    Object.keys(abiertas).forEach(k => delete abiertas[k]); cuadroAbierto = {};
+    document.querySelectorAll('main section.abierta').forEach(x => x.cerrar && x.cerrar());
+    document.querySelectorAll('main details[open]').forEach(d => { d.open = false; });
+  });
   const MESES = ['Ene', 'Feb', 'Mar', 'Abr', 'May', 'Jun', 'Jul', 'Ago', 'Sep', 'Oct', 'Nov', 'Dic'];
   const $ = id => document.getElementById(id);
   function el(tag, cls, texto) {
@@ -666,8 +675,8 @@
       if (!sc.items.length && !sc.pendientes.length) cuerpo.appendChild(el('div', 'vacio', sc.ingresos ? 'Sin ingresos' : 'Sin gastos'));
       s.appendChild(cuerpo);
       const clave = 'cc.abierta.' + norm(sc.nombre);
-      const poner = v => { s.classList.toggle('abierta', v); h.setAttribute('aria-expanded', v); lsSet(clave, v ? '1' : ''); };
-      poner(lsGet(clave) === '1');
+      const poner = v => { s.classList.toggle('abierta', v); h.setAttribute('aria-expanded', v); abiertas[clave] = v; };
+      poner(!!abiertas[clave]);
       h.onclick = () => poner(!s.classList.contains('abierta'));
       h.onkeydown = e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); h.onclick(); } };
       s.abrir = () => poner(true); s.cerrar = () => poner(false);
