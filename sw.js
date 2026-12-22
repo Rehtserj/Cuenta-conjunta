@@ -1,5 +1,5 @@
 // Guarda la app en el móvil para que se abra aunque no haya conexión.
-const CACHE = 'cuentas-1bb358f7';
+const CACHE = 'cuentas-59d3d3f0';
 const ARCHIVOS = ['./', 'index.html', 'manifest.webmanifest', 'icon-192.png', 'icon-512.png', 'apple-touch-icon.png'];
 self.addEventListener('install', e => { e.waitUntil(caches.open(CACHE).then(c => c.addAll(ARCHIVOS.map(a => new Request(a, { cache: 'reload' }))))); self.skipWaiting(); });
 self.addEventListener('activate', e => {

@@ -147,6 +147,12 @@
   button.cuenta { cursor: pointer; box-shadow: 0 2px 6px rgba(0,0,0,.18); }
   .cuenta .k { font-size: 12px; opacity: .9; font-weight: 600; }
   .cuenta .v { font-size: 19px; font-weight: 700; }
+  /* Las cuatro cuentas en pequeño encima del resumen del mes */
+  .minicuentas { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; margin-bottom: 10px;
+    border: 0; padding: 0; background: none; width: 100%; font: inherit; text-align: left; cursor: pointer; }
+  .minicuentas > div { border-radius: 9px; padding: 5px 7px; color: #fff; min-width: 0; }
+  .minicuentas .k { font-size: 10.5px; font-weight: 600; opacity: .9; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .minicuentas .v { font-size: 12.5px; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .cuadra { margin-top: 12px; }
   .cuadra .res { margin-top: 8px; font-size: 14px; font-weight: 600; }
   details { margin-top: 10px; font-size: 14px; }
@@ -560,6 +566,7 @@
     const catFijos = D.ajustes.categorias.find(esFijos);
     const pend = pendientesFijos(movsP);
 
+    main.appendChild(miniCuentas());
     // Resumen
     const r = el('div', 'resumen');
     r.appendChild(el('div', 'k', 'Ahorro en ' + nombrePeriodo(periodo)));
@@ -1005,14 +1012,37 @@
     }
   }
 
-  function pintarCuadro(main) {
+  // Cuentas del cuadro, en el orden de los recuadros: Revolut y Efectivo; Trade Republic y Dinero actual
+  function listaCuentas() {
     const deudas = suma(D.deudas);
     const dinero = suma(D.movs);
     const cuentas = D.ajustes.cuentas.map(c => {
       const movs = D.bancos.filter(b => norm(b.cuenta) === norm(c));
-      return { nombre: c, total: suma(movs), movs };
+      return { nombre: c, total: suma(movs), movs, editable: true };
     });
     const revolut = r2(dinero - deudas - cuentas.reduce((s, c) => s + c.total, 0));
+    return cuentas.concat([{ nombre: 'Conjunta Revolut', total: revolut }, { nombre: 'Dinero actual', total: dinero }])
+      .map(c => [[/revolut/i, /efectivo/i, /trade/i, /dinero/i].findIndex(re => re.test(c.nombre)), c])
+      .sort((x, y) => (x[0] < 0 ? 9 : x[0]) - (y[0] < 0 ? 9 : y[0])).map(x => x[1]);
+  }
+  const colorCuenta = n => (COLORES.find(([re]) => re.test(n)) || [0, '#4f7a85'])[1];
+  const nombreCorto = n => /revolut/i.test(n) ? 'Revolut' : /trade/i.test(n) ? 'Trade Rep.' : /dinero/i.test(n) ? 'Dinero' : n;
+  function miniCuentas() {
+    const b = el('button', 'minicuentas'); b.type = 'button';
+    b.setAttribute('aria-label', 'Ver el cuadro de cuentas');
+    listaCuentas().forEach(c => {
+      const d = el('div'); d.style.background = colorCuenta(c.nombre);
+      d.append(el('div', 'k', nombreCorto(c.nombre)), el('div', 'v num', eur(c.total)));
+      b.appendChild(d);
+    });
+    b.onclick = () => irA('anio');
+    return b;
+  }
+
+  function pintarCuadro(main) {
+    const todas = listaCuentas();
+    const cuentas = todas.filter(c => c.editable);
+    const revolut = (todas.find(c => /revolut/i.test(c.nombre)) || { total: 0 }).total;
     const b = el('div', 'bloque');
     b.appendChild(el('h3', null, 'Cuadro de cuentas'));
     const g = el('div', 'cuentas');
@@ -1020,13 +1050,9 @@
       tituloTxt: 'Nuevo movimiento · ' + c.nombre, signos: ['Entrada (+)', 'Salida (−)'], negativo: false,
       guardar: v => llamar('guardarBanco', { cuenta: c.nombre, importe: v.importe, negativo: v.negativo, crudo: false })
     });
-    cuentas.map(c => Object.assign({ editable: true }, c))
-      .concat([{ nombre: 'Conjunta Revolut', total: revolut }, { nombre: 'Dinero actual', total: dinero }])
-      // Orden de los recuadros: Revolut y Efectivo arriba; Trade Republic y Dinero actual abajo
-      .map(c => [[/revolut/i, /efectivo/i, /trade/i, /dinero/i].findIndex(re => re.test(c.nombre)), c])
-      .sort((x, y) => (x[0] < 0 ? 9 : x[0]) - (y[0] < 0 ? 9 : y[0])).map(x => x[1]).forEach(c => {
+    listaCuentas().forEach(c => {
       const d = el(c.editable ? 'button' : 'div', 'cuenta');
-      d.style.background = (COLORES.find(([re]) => re.test(c.nombre)) || [0, '#4f7a85'])[1];
+      d.style.background = colorCuenta(c.nombre);
       d.append(el('div', 'k', c.nombre + (c.editable ? '  +' : '')), el('div', 'v num', eur(c.total)));
       if (c.editable) { d.type = 'button'; d.setAttribute('aria-label', 'Añadir movimiento a ' + c.nombre); d.onclick = () => nuevoBanco(c); }
       g.appendChild(d);
