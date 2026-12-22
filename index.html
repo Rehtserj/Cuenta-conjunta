@@ -147,8 +147,8 @@
   button.cuenta { cursor: pointer; box-shadow: 0 2px 6px rgba(0,0,0,.18); }
   .cuenta .k { font-size: 12px; opacity: .9; font-weight: 600; }
   .cuenta .v { font-size: 19px; font-weight: 700; }
-  /* Las cuatro cuentas en pequeño encima del resumen del mes */
-  .minicuentas { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; margin-bottom: 10px;
+  /* Revolut y Efectivo en pequeño encima del resumen del mes */
+  .minicuentas { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; margin-bottom: 10px;
     border: 0; padding: 0; background: none; width: 100%; font: inherit; text-align: left; cursor: pointer; }
   .minicuentas > div { border-radius: 9px; padding: 5px 7px; color: #fff; min-width: 0; }
   .minicuentas .k { font-size: 10.5px; font-weight: 600; opacity: .9; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -1035,13 +1035,12 @@
       .sort((x, y) => (x[0] < 0 ? 9 : x[0]) - (y[0] < 0 ? 9 : y[0])).map(x => x[1]);
   }
   const colorCuenta = n => (COLORES.find(([re]) => re.test(n)) || [0, '#4f7a85'])[1];
-  const nombreCorto = n => /revolut/i.test(n) ? 'Revolut' : /trade/i.test(n) ? 'Trade Rep.' : /dinero/i.test(n) ? 'Dinero' : n;
   function miniCuentas() {
     const b = el('button', 'minicuentas'); b.type = 'button';
     b.setAttribute('aria-label', 'Ver el cuadro de cuentas');
-    listaCuentas().forEach(c => {
+    listaCuentas().filter(c => /revolut|efectivo/i.test(c.nombre)).forEach(c => {
       const d = el('div'); d.style.background = colorCuenta(c.nombre);
-      d.append(el('div', 'k', nombreCorto(c.nombre)), el('div', 'v num', eur(c.total)));
+      d.append(el('div', 'k', c.nombre), el('div', 'v num', eur(c.total)));
       b.appendChild(d);
     });
     b.onclick = () => irA('anio');
