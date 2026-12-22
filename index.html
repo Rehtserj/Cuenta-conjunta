@@ -181,6 +181,7 @@
   .movs { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; margin-top: 6px; }
   .movs-de { margin-top: 12px; font-size: 14px; color: var(--muted); }
   .movs-de[hidden] { display: none; }
+  .movs-de .mini { display: block; margin: 8px auto 0; background: var(--suave); color: var(--suave-ink); border-color: var(--suave); font-size: 13px; padding: 5px 14px; }
   .movs span { background: var(--bg); border-radius: 8px; padding: 4px 8px; }
   .aportes { margin-top: 8px; border-top: 1px solid var(--line); padding-top: 5px; }
   .aportes .ap { display: flex; justify-content: space-between; padding: 3px 0; font-size: 16px; cursor: pointer; }
@@ -1203,18 +1204,25 @@
     cuentas.forEach(c => {
       if (!c.movs.length) return;
       const det = el('details'); det.open = !!cuadroAbierto[c.nombre];
-      // Los importes salen debajo, a todo el ancho, de cuatro en cuatro
+      // Los importes salen debajo, a todo el ancho: los 4 más recientes y un botón para ver 4 más
       const caja = el('div', 'movs-de'); caja.hidden = !det.open;
-      det.addEventListener('toggle', () => { cuadroAbierto[c.nombre] = det.open; caja.hidden = !det.open; });
+      det.addEventListener('toggle', () => { cuadroAbierto[c.nombre] = det.open && (cuadroAbierto[c.nombre] || 4); caja.hidden = !det.open; ver(); });
       det.appendChild(el('summary', null, c.nombre + ' (' + c.movs.length + ')'));
       const m = el('div', 'movs');
-      c.movs.forEach(x => m.appendChild(boton('num ' + (x.importe < 0 ? 'neg' : ''), eur(x.importe), () => panelSimple({
+      const recientes = c.movs.slice().reverse();
+      const mas = boton('mini', '', () => { cuadroAbierto[c.nombre] += 4; ver(); });
+      const ver = () => {
+        const n = cuadroAbierto[c.nombre] || 4, quedan = recientes.length - n;
+        [...m.children].forEach((x, i) => { x.hidden = i >= n; });
+        mas.hidden = quedan <= 0; mas.style.display = mas.hidden ? 'none' : ''; mas.textContent = '+ ' + Math.min(4, quedan) + ' más';
+      };
+      recientes.forEach(x => m.appendChild(boton('num ' + (x.importe < 0 ? 'neg' : ''), eur(x.importe), () => panelSimple({
         tituloTxt: 'Corregir movimiento · ' + c.nombre, valor: x.importe, formula: x.formula,
         signos: ['Entrada (+)', 'Salida (−)'], negativo: x.importe < 0,
         guardar: v => llamar('guardarBanco', { id: x.id, cuenta: c.nombre, importe: v.importe, negativo: v.negativo, crudo: v.crudo }),
         borrar: () => llamar('borrar', 'banco', x.id)
       }))));
-      caja.append(el('div', null, c.nombre), m); izq.appendChild(det); b.appendChild(caja);
+      caja.append(el('div', null, c.nombre), m, mas); ver(); izq.appendChild(det); b.appendChild(caja);
     });
     main.appendChild(b);
   }
