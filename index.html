@@ -922,9 +922,10 @@
      ['% ahorrado', ingA ? Math.round(ahoA / ingA * 100) + ' %' : '—', '']].forEach(([t, v, c]) => {
       const d = el('div'); d.append(el('div', 'k', t), el('div', 'v num ' + c, v)); k.appendChild(d);
     });
-    b1.appendChild(k); main.appendChild(b1);
-
+    b1.appendChild(k);
+    // Orden: cuadro de cuentas arriba, debajo el resumen del año y luego las deudas
     pintarCuadro(main);
+    main.appendChild(b1);
     pintarDeudas(main);
 
     // Barras mes a mes
