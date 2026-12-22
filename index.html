@@ -279,7 +279,10 @@
   const lsSet = (k, v) => { try { localStorage.setItem(k, v); } catch (e) {} };
 
   function toast(msg) {
-    if (llamar.enCola && /^(Guardado|Borrado|Sumado)/.test(msg)) msg = 'Sin conexión: se enviará luego';
+    if (/^(Guardado|Borrado|Sumado)/.test(msg)) {
+      if (llamar.enCola) msg = 'Sin conexión: se enviará luego';
+      else if (rapido()) msg = msg.split(' ')[0];
+    }
     llamar.enCola = false;
     const t = $('toast'); t.textContent = msg; t.style.display = 'block';
     clearTimeout(toast.t); toast.t = setTimeout(() => t.style.display = 'none', 2600);
@@ -287,16 +290,20 @@
   // Dentro de Google (Apps Script) se usa google.script.run; en GitHub Pages, el enlace /exec con el PIN.
   const EN_GOOGLE = typeof google !== 'undefined' && google.script && google.script.run;
   const leerCfg = () => { try { return JSON.parse(lsGet('cc.cfg') || 'null'); } catch (e) { return null; } };
-  function servidor(fn, ...args) {
+  function servidor(fn, ...args) { return enviar(fn, args); }
+  function enviar(fn, args, op) {
     if (EN_GOOGLE) return new Promise((ok, mal) => google.script.run.withSuccessHandler(ok).withFailureHandler(mal)[fn](...args));
     const cfg = leerCfg();
+    // Un envío que se queda colgado se corta y se reintenta (la hoja no lo repite si ya lo tenía)
+    const corte = op && typeof AbortController !== 'undefined' ? new AbortController() : null;
+    if (corte) setTimeout(() => corte.abort(), 60000);
     if (!cfg) return Promise.reject(new Error('Falta configurar la app'));
-    return fetch(cfg.url, { method: 'POST', body: JSON.stringify({ pin: cfg.pin, fn: fn, args: args }) })
+    return fetch(cfg.url, { method: 'POST', body: JSON.stringify({ pin: cfg.pin, fn: fn, args: args, op: op }), signal: corte && corte.signal })
       .then(r => r.json())
       .then(j => {
         if (j.ok) return j.r;
         if (/PIN incorrecto|Falta poner el PIN/.test(j.error)) { lsSet('cc.cfg', JSON.stringify(Object.assign({}, cfg, { pin: '' }))); pantallaConfig(j.error); }
-        throw new Error(j.error);
+        throw Object.assign(new Error(j.error), { delServidor: true });
       });
   }
   // Primera vez en cada móvil: enlace /exec y PIN (o un enlace de invitación con #url=...&pin=...)
@@ -333,17 +340,27 @@
   const ESCRITURA = ['guardarMovimiento', 'traspasoExtras', 'sumarAMovimiento', 'guardarBanco', 'guardarDeuda', 'borrar', 'marcarFactura'];
   const leerCola = () => { try { return JSON.parse(lsGet('cc.cola') || '[]'); } catch (e) { return []; } };
   const guardarCola = c => lsSet('cc.cola', JSON.stringify(c));
+  // Con el Code.gs que reconoce apuntes repetidos se puede guardar al instante y enviar por detrás
+  const rapido = () => !EN_GOOGLE && !!(D0 && D0.rapido);
+  // Fallos que no son culpa del apunte (red, PIN, hoja ocupada): se queda en la cola y se reintenta
+  const reintentable = e => esDeRed(e) || !(e && e.delServidor) || /PIN|intentos|lock|bloqueo|ocupad/i.test(e.message);
   const esDeRed = e => !navigator.onLine || /network|http 0|failed to fetch|load failed|conexi|timed? ?out|unreachable/i.test(String(e && e.message || e));
   // Guarda una copia de los datos en el dispositivo para poder abrir la app sin conexión
-  function ponerD0(d) { D0 = d; try { localStorage.setItem('cc.datos', JSON.stringify(d)); } catch (e) {} return d; }
+  // (una suma que la hoja no entendió llega como 0: se calcula aquí)
+  function ponerD0(d) {
+    [d.movs, d.bancos, d.deudas].forEach(l => l.forEach(x => { if (!x.importe && x.formula) x.importe = importeLocal(x.formula, false); }));
+    D0 = d; try { localStorage.setItem('cc.datos', JSON.stringify(d)); } catch (e) {} return d; }
   let tmpSig = -1;
   const nuevoTmp = () => { const c = leerCola(); let t = Math.min(-1, ...c.map(o => o.tmp || 0)) - 1; return Math.min(t, tmpSig--); };
 
   // Importe escrito como en la hoja ("12,50", "10+5,20") a número
-  function importeLocal(texto, negativo) {
+  function limpiar(texto) {
     let t = String(texto == null ? '' : texto).replace(/€|\s/g, '');
     if (t.indexOf(',') >= 0) t = t.replace(/\.(?=\d{3}(\D|$))/g, '').replace(/,/g, '.');
-    if (t.startsWith('=')) t = t.slice(1);
+    return t.replace(/^=/, '').replace(/[+\-*/]+$/, '').replace(/(^|[^\d.])0+(?=\d)/g, '$1');
+  }
+  function importeLocal(texto, negativo) {
+    const t = limpiar(texto);
     if (!t || !/^[0-9.+\-*/()]+$/.test(t)) return 0;
     let v; try { v = Number(Function('"use strict";return (' + t + ')')()); } catch (e) { return 0; }
     if (!isFinite(v)) return 0;
@@ -388,57 +405,113 @@
     leerCola().forEach(op => { try { aplicarLocal(d, op); } catch (e) {} });
     return d;
   }
+  // Los apuntes nuevos llevan un número provisional (negativo) hasta que la hoja les da el suyo
+  const definitivos = {};
+  const nuevoUid = () => Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 10);
+  // Con un Code.gs antiguo, que no dice el número nuevo, se busca el que antes no estaba
+  function idNuevo(fn, d) {
+    const k = fn === 'guardarMovimiento' ? 'movs' : fn === 'guardarBanco' ? 'bancos' : fn === 'guardarDeuda' ? 'deudas' : '';
+    if (!k || !D0) return 0;
+    const ya = new Set(D0[k].map(x => x.id));
+    return Math.max(0, ...d[k].map(x => x.id).filter(x => !ya.has(x)));
+  }
+  const conId = (op, de, a) => {
+    const i = op.fn === 'borrar' ? 1 : 0, x = op.args[i];
+    if (op.fn === 'borrar' || op.fn === 'sumarAMovimiento') { if (x === de) op.args[i] = a; }
+    else if (x && x.id === de) op.args[i] = Object.assign({}, x, { id: a });
+    return op;
+  };
+  const idDe = op => op.fn === 'borrar' ? op.args[1] : op.fn === 'sumarAMovimiento' ? op.args[0] : (op.args[0] && op.args[0].id);
   // Añade una operación a la cola; si toca un apunte que aún no se ha enviado, cambia ese apunte en la cola
   function encolar(fn, args) {
     const c = leerCola();
-    const idObj = fn === 'borrar' ? args[1] : fn === 'sumarAMovimiento' ? args[0] : (args[0] && args[0].id);
-    if (idObj && idObj < 0) {
-      const i = c.findIndex(o => o.tmp === idObj);
-      if (i < 0 || c[i].fn === 'traspasoExtras') throw new Error('Este apunte aún no se ha enviado: cámbialo cuando vuelva la conexión');
+    const op = { fn, args, uid: nuevoUid() };
+    let idObj = idDe(op);
+    if (idObj < 0 && definitivos[idObj]) { conId(op, idObj, definitivos[idObj]); idObj = idDe(op); }
+    const i = idObj < 0 ? c.findIndex(o => o.tmp === idObj) : -1;
+    if (idObj < 0 && (i < 0 || c[i].fn === 'traspasoExtras')) throw new Error('Este apunte aún se está enviando: prueba en unos segundos');
+    if (i >= 0 && !c[i].intentado) {
       if (fn === 'borrar') c.splice(i, 1);
       else if (fn === 'sumarAMovimiento') c[i].args[0].importe = '(' + c[i].args[0].importe + ')+(' + args[1] + ')';
       else c[i].args[0] = Object.assign({}, args[0], { id: null });
     } else {
-      const op = { fn, args };
-      if (!idObj && fn !== 'borrar' && fn !== 'sumarAMovimiento') op.tmp = nuevoTmp();
+      if (!idObj && fn !== 'marcarFactura') op.tmp = nuevoTmp();
       c.push(op);
     }
-    guardarCola(c); llamar.enCola = true; pintarPendientes();
+    guardarCola(c); llamar.enCola = !navigator.onLine || !rapido(); pintarPendientes();
+  }
+  const sumaValida = t => { try { return isFinite(Function('return (' + limpiar(t) + ')')()); } catch (e) { return false; } };
+  // El importe se revisa antes de darlo por guardado, porque la hoja contesta después
+  function revisarImporte(fn, args) {
+    const t = fn === 'sumarAMovimiento' ? args[1] : args[0] && args[0].importe;
+    if (fn === 'borrar' || fn === 'marcarFactura') return;
+    if (!String(t || '').trim()) throw new Error('Falta el importe');
+    if (!/^[0-9.,+\-*/()€\s]+$/.test(String(t)) || !sumaValida(t)) throw new Error('Importe no válido: ' + t);
+    if (fn === 'traspasoExtras' && importeLocal(t, false) <= 0) throw new Error('El importe tiene que ser positivo');
   }
   async function llamar(fn, ...args) {
     if (!ESCRITURA.includes(fn)) return servidor(fn, ...args);
+    if (rapido()) { revisarImporte(fn, args); encolar(fn, args); enviarCola(); return datosVista(); }
     if (!navigator.onLine || leerCola().length) { encolar(fn, args); enviarCola(); return datosVista(); }
     try { ponerD0(await servidor(fn, ...args)); return datosVista(); }
     catch (e) { if (!esDeRed(e)) throw e; encolar(fn, args); return datosVista(); }
   }
-  let enviando = false;
+  let enviando = false, falloEnvio = false, recibidos = 0;
   async function enviarCola() {
     if (enviando || !navigator.onLine || !leerCola().length) return;
-    enviando = true; let enviados = 0;
+    enviando = true; let enviados = 0; const habiaFallo = falloEnvio; falloEnvio = false;
     try {
       for (let c = leerCola(); c.length; c = leerCola()) {
-        try { ponerD0(await servidor(c[0].fn, ...c[0].args)); enviados++; }
-        catch (e) {
-          if (esDeRed(e)) break;
-          toast('No se pudo guardar un apunte pendiente: ' + (e && e.message ? e.message : e));
+        const op = c[0], tmp = op.tmp;
+        if (!op.intentado || !op.uid) { op.intentado = true; op.uid = op.uid || nuevoUid(); guardarCola(c); }
+        let real = 0;
+        try {
+          const d = await enviar(op.fn, op.args, op.uid);
+          real = d.nuevo || (tmp ? idNuevo(op.fn, d) : 0); ponerD0(d); enviados++; recibidos++;
+        } catch (e) {
+          if (reintentable(e)) { falloEnvio = true; break; }
+          toast('No se pudo guardar un apunte: ' + (e && e.message ? e.message : e));
         }
-        const r = leerCola(); r.shift(); guardarCola(r);
+        let r = leerCola().filter(o => o.uid !== op.uid);
+        if (tmp && real) { definitivos[tmp] = real; r.forEach(o => conId(o, tmp, real)); }
+        else if (tmp) r = r.filter(o => idDe(o) !== tmp);
+        guardarCola(r);
       }
     } finally {
       enviando = false; pintarPendientes();
-      if (enviados) { aplicar(datosVista()); if (!leerCola().length) toast('Pendientes enviados a la hoja'); }
+      if (enviados) {
+        repintar();
+        if (!leerCola().length) { if (habiaFallo || !rapido()) toast('Pendientes enviados a la hoja'); pedirVistas(); }
+      }
     }
+  }
+  // Al terminar de enviar se repinta, salvo que se esté escribiendo en una casilla de la pantalla
+  function repintar() {
+    const a = document.activeElement;
+    if (a && /^(INPUT|SELECT)$/.test(a.tagName) && a.closest('main')) { a.addEventListener('blur', () => setTimeout(repintar, 50), { once: true }); return; }
+    aplicar(datosVista());
+  }
+  // Las pestañas de la hoja se ponen al día aparte, cuando ya no queda nada por enviar
+  function pedirVistas() {
+    clearTimeout(pedirVistas.t);
+    if (!rapido() || !D0.vistasPend) return;
+    pedirVistas.t = setTimeout(() => {
+      if (enviando || leerCola().length) return;
+      servidor('refrescarVistas').then(() => { D0.vistasPend = false; }).catch(() => {});
+    }, 4000);
   }
   const ICONO_SIN_RED = '<svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">' +
     '<path d="M2 8.8a15 15 0 0 1 4.2-2.6M10.7 5.1A15 15 0 0 1 22 8.8M5 12.5a10 10 0 0 1 3.4-2M15.6 10.6A10 10 0 0 1 19 12.5M8.5 16a5 5 0 0 1 7 0"/>' +
     '<circle cx="12" cy="19.5" r="1" fill="currentColor"/><path d="M3 3l18 18"/></svg>';
   function pintarPendientes() {
     const n = leerCola().length, b = $('pendientes');
-    b.hidden = !n;
+    b.hidden = !n || (rapido() && navigator.onLine && !falloEnvio);
     b.innerHTML = ICONO_SIN_RED;
     b.appendChild(el('span', null, n === 1 ? '1 pendiente de enviar' : n + ' pendientes de enviar'));
   }
-  window.addEventListener('online', enviarCola);
+  window.addEventListener('online', () => { pintarPendientes(); enviarCola(); });
+  window.addEventListener('offline', () => pintarPendientes());
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) enviarCola(); });
   setInterval(enviarCola, 30000);
   const error = e => toast('Error: ' + (e && e.message ? e.message : e));
 
@@ -468,7 +541,12 @@
         D0 = guardado; aplicar(datosVista());
       }
     }
-    try { ponerD0(await llamar('getTodo')); aplicar(datosVista()); enviarCola(); }
+    try {
+      const n = recibidos, d = await llamar('getTodo');
+      // Si mientras tanto se ha guardado algo, lo recibido puede ser anterior a ese apunte: vale lo del guardado
+      if (!D0 || (n === recibidos && !enviando)) { ponerD0(d); aplicar(datosVista()); }
+      enviarCola(); pedirVistas();
+    }
     catch (e) {
       if (D0 && esDeRed(e)) { toast('Sin conexión: ves lo último guardado'); return; }
       if (!$('main').querySelector('input[type=url]')) $('main').replaceChildren(el('div', 'aviso', 'Error: ' + e.message));
