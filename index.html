@@ -154,16 +154,17 @@
   .minicuentas .k { font-size: 10.5px; font-weight: 600; opacity: .9; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .minicuentas .v { font-size: 12.5px; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   /* Jerarquía del cuadro: Revolut y Efectivo grandes; las de ahorro (Trade Republic) en suave; Dinero actual solo informativo */
-  .cuentas.prim .cuenta { padding: 14px 16px; border-radius: 14px; }
-  .cuentas.prim .cuenta .k { font-size: 14px; }
-  .cuentas.prim .cuenta .v { font-size: 26px; }
+  .cuentas.prim { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .cuentas.prim .cuenta { padding: 8px 12px; border-radius: 12px; }
+  .cuentas.prim .cuenta .k { font-size: 13px; }
+  .cuentas.prim .cuenta .v { font-size: 22px; line-height: 1.25; }
   .cuentas.sec { grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); margin-top: 8px; }
-  .cuenta.suave { background: #e9e7fa; color: #3f3a8f; box-shadow: none; padding: 9px 14px; }
-  .cuenta.suave .v { font-size: 20px; }
+  .cuenta.suave { background: #e9e7fa; color: #3f3a8f; box-shadow: none; padding: 6px 12px; }
+  .cuenta.suave .v { font-size: 17px; line-height: 1.25; }
   @media (prefers-color-scheme: dark) { .cuenta.suave { background: #2a2850; color: #c9c5ff; } }
   .cuenta-info { margin-top: 10px; }
-  .cuenta-info .k { font-size: 14px; color: var(--muted); font-weight: 600; }
-  .cuenta-info .v { font-size: 20px; font-weight: 700; }
+  .cuenta-info .k { font-size: 13px; color: var(--muted); font-weight: 600; }
+  .cuenta-info .v { font-size: 17px; font-weight: 700; line-height: 1.25; }
   .cuadro-pie { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 16px; margin-top: 14px; align-items: start; }
   .cuadro-pie .izq .tit, .cuadra label { font-size: 14px; color: var(--muted); display: block; margin: 0 0 6px; }
   .cuadro-pie .izq details { margin-top: 0; }
